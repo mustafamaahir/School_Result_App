@@ -13,6 +13,9 @@ if not GROQ_API_KEY:
 
 client = Groq(api_key=GROQ_API_KEY)
 
+TEST_MAX = 30
+EXAM_MAX = 70
+
 
 def generate_student_report(results: List[Union[Dict[str, Any], Any]]) -> str:
     if not results:
@@ -26,6 +29,8 @@ def generate_student_report(results: List[Union[Dict[str, Any], Any]]) -> str:
         name = getattr(r, "name", None) or (r.get("name") if isinstance(r, dict) else None)
         subject = getattr(r, "subject", None) or (r.get("subject") if isinstance(r, dict) else None)
         percentage = getattr(r, "percentage", None) or (r.get("percentage") if isinstance(r, dict) else None)
+        test_score = getattr(r, "test_score", None) or (r.get("test_score") if isinstance(r, dict) else None)
+        exam_score = getattr(r, "exam_score", None) or (r.get("exam_score") if isinstance(r, dict) else None)
         term = getattr(r, "term", None) or (r.get("term") if isinstance(r, dict) else None)
         session = getattr(r, "session", None) or (r.get("session") if isinstance(r, dict) else None)
         total_subjects = getattr(r, "total_subjects", None) or (r.get("total_subjects") if isinstance(r, dict) else None)
@@ -34,10 +39,20 @@ def generate_student_report(results: List[Union[Dict[str, Any], Any]]) -> str:
             student_name = name
 
         if term not in terms_data:
-            terms_data[term] = {"subjects": [], "scores": [], "total_subjects": total_subjects, "session": session}
+            terms_data[term] = {
+                "subjects": [], "scores": [], "tests": [], "exams": [],
+                "total_subjects": total_subjects, "session": session
+            }
 
         if subject and percentage is not None:
-            terms_data[term]["subjects"].append(f"{subject}: {percentage}%")
+            if test_score is not None and exam_score is not None:
+                terms_data[term]["subjects"].append(
+                    f"{subject}: Test {test_score}/{TEST_MAX}, Exam {exam_score}/{EXAM_MAX}, Total {percentage}%"
+                )
+                terms_data[term]["tests"].append(test_score / TEST_MAX * 100)
+                terms_data[term]["exams"].append(exam_score / EXAM_MAX * 100)
+            else:
+                terms_data[term]["subjects"].append(f"{subject}: {percentage}%")
             terms_data[term]["scores"].append(percentage)
 
     sorted_terms = sorted(terms_data.keys(), key=lambda t: term_order.get(t, 0))
@@ -60,6 +75,17 @@ STRICT RULES:
         highest = max(scores) if scores else 0
         lowest = min(scores) if scores else 0
         session = data["session"] or ""
+        tests, exams = data["tests"], data["exams"]
+        
+        if tests and exams:
+            avg_test = sum(tests) / len(tests)
+            avg_exam = sum(exams) / len(exams)
+            test_exam_summary = (
+                f"Average Test Performance: {avg_test:.1f}% of test marks\n"
+                f"Average Exam Performance: {avg_exam:.1f}% of exam marks\n"
+            )
+        else:
+            test_exam_summary = ""
 
         prompt = f"""Write a detailed academic performance report for {student_name or 'the student'} for {term} ({session}).
 
@@ -68,7 +94,8 @@ Average Score: {avg:.1f}%
 Highest Score: {highest}%
 Lowest Score: {lowest}%
 
-Subject Scores:
+{test_exam_summary}
+Subject Scores (Test is out of {TEST_MAX}, Exam is out of {EXAM_MAX}):
 {chr(10).join(data['subjects'])}
 
 Cover the following in flowing paragraphs:
@@ -110,8 +137,17 @@ Do not use bullet points, markdown, asterisks, dashes, or bold text. Write every
             scores = data["scores"]
             total_subj = data["total_subjects"] or len(scores)
             avg = sum(scores) / total_subj if total_subj else 0
+
+            tests, exams = data["tests"], data["exams"]
+            extra = ""
+            if tests and exams:
+                extra = (
+                    f", Test {sum(tests) / len(tests):.1f}%, "
+                    f"Exam {sum(exams) / len(exams):.1f}%"
+                )
+
             comparison_lines.append(
-                f"{term}: Average {avg:.1f}%, Highest {max(scores)}%, Lowest {min(scores)}%"
+                f"{term}: Average {avg:.1f}%, Highest {max(scores)}%, Lowest {min(scores)}%{extra}"
             )
 
         comparison_prompt = f"""Compare the academic performance of {student_name or 'the student'} across the following terms:
@@ -144,7 +180,7 @@ Do not use bullet points, markdown, asterisks, dashes, or bold text. Write every
                 f"{'=' * 50}\n\n"
                 f"{comparison_report}"
             )
-        except Exception as e:
+        except Exception:
             pass
 
     return "\n\n".join(full_report)
