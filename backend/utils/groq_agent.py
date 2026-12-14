@@ -82,7 +82,7 @@ Do not use bullet points, markdown, asterisks, dashes, or bold text. Write every
 
         try:
             response = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-120b",
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
@@ -128,7 +128,7 @@ Do not use bullet points, markdown, asterisks, dashes, or bold text. Write every
 
         try:
             response = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-120b",
                 messages=[
                     {"role": "system", "content": "You are an experienced academic advisor providing cross-term performance comparison. Plain text only, no markdown, no bold, no bullet points."},
                     {"role": "user", "content": comparison_prompt}
