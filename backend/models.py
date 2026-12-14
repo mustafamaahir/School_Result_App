@@ -21,6 +21,8 @@ class StudentResult(Base):
     name = Column(String, index=True)
     student_class = Column(String, index=True)
     subject = Column(String, index=True)
+    test_score = Column(Float, nullable=True)  
+    exam_score = Column(Float, nullable=True)   
     percentage = Column(Float)
 
     # Allow nullable True so bulk upload can store rows before link to user ids.

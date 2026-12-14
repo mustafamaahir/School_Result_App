@@ -42,11 +42,16 @@ async def upload_results(
             raise HTTPException(status_code=400, detail="Unsupported file format. Use CSV or Excel (.xlsx/.xls)")
 
         # --- Check for required columns ---
-        required_cols = {"Student Name", "Class", "Subject", "Percentage"}
+        required_cols = {"Student Name", "Class", "Subject", "Test", "Exam"}
         missing = required_cols - set(df.columns)
         if missing:
             raise HTTPException(status_code=400, detail=f"Missing columns: {', '.join(missing)}")
 
+        df[["Test", "Exam"]] = (
+            df[["Test", "Exam"]]
+            .apply(pd.to_numeric, errors="coerce")
+            .fillna(0)
+        )
         # --- Delete old session before adding new session results ---
         if session != "Unknown Session":
             db.query(models.StudentResult).filter(models.StudentResult.session != session).delete()
@@ -81,7 +86,9 @@ async def upload_results(
                 name = str(row["Student Name"]).strip()
                 student_class = str(row["Class"]).strip()
                 subject = str(row["Subject"]).strip()
-                percentage = float(row["Percentage"])
+                test_score = float(row["Test"])
+                exam_score = float(row["Exam"])
+                percentage = test_score + exam_score
             except Exception:
                 continue
 
@@ -102,6 +109,8 @@ async def upload_results(
                 name=name,
                 student_class=student_class,
                 subject=subject,
+                test_score=test_score,
+                exam_score=exam_score,
                 percentage=percentage,
                 student_id=student_id,
                 teacher_id=teacher_id,
@@ -260,6 +269,8 @@ def get_student_result(username: str = None, db: Session = Depends(get_db)):
                 "name": r.name,
                 "student_class": r.student_class,
                 "subject": r.subject,
+                "test_score": r.test_score,
+                "exam_score": r.exam_score,
                 "percentage": r.percentage,
                 "term": r.term,
                 "session": r.session,
