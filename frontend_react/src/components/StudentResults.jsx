@@ -199,6 +199,8 @@ export default function StudentResults({ user }) {
                     <th>Term</th>
                     <th>Class</th>
                     <th>Subject</th>
+                    <th>Test</th>
+                    <th>Exam</th>
                     <th>Score (%)</th>
                     <th>Class Min</th>
                     <th>Class Max</th>
@@ -213,6 +215,8 @@ export default function StudentResults({ user }) {
                         <td>{r.term}</td>
                         <td>{r.student_class}</td>
                         <td className="fw-bold">{r.subject}</td>
+                        <td className="text-center">{r.test_score ?? "-"}</td>
+                        <td className="text-center">{r.exam_score ?? "-"}</td>
                         <td className="text-center">
                           <span className={`badge ${
                             r.percentage >= 70 ? "bg-success" :
@@ -227,7 +231,7 @@ export default function StudentResults({ user }) {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="8" className="text-center text-muted py-4">
+                      <td colSpan="10" className="text-center text-muted py-4">
                         No results match the selected filters.
                       </td>
                     </tr>
