@@ -39,22 +39,26 @@ export const generateResultsPDF = (
   doc.text(`Term: ${selectedTerm}`, 14, yPos);
   yPos += 10;
 
-  // Performance Summary
-  if (selectedTerm !== "All" && termPositions[selectedTerm]) {
-    const termData = termPositions[selectedTerm];
-    const filteredResults = results.filter(
-      (r) =>
-        (selectedTerm === "All" || r.term === selectedTerm) &&
-        (selectedSession === "All" || r.session === selectedSession)
-    );
+  // Filtered results (used by summary and table)
+  const filteredResults = results.filter(
+    (r) =>
+      (selectedTerm === "All" || r.term === selectedTerm) &&
+      (selectedSession === "All" || r.session === selectedSession)
+  );
 
-    const avgScore =
-      filteredResults.length > 0
-        ? (
-            filteredResults.reduce((acc, r) => acc + Number(r.percentage), 0) /
-            filteredResults.length
-          ).toFixed(2)
-        : 0;
+  // Performance Summary
+  if (
+    selectedTerm !== "All" &&
+    termPositions[selectedTerm] &&
+    filteredResults.length > 0
+  ) {
+    const termData = termPositions[selectedTerm];
+    const totalSubjects = termData.total_subjects || filteredResults.length;
+
+    const avgScore = (
+      filteredResults.reduce((acc, r) => acc + Number(r.percentage || 0), 0) /
+      totalSubjects
+    ).toFixed(2);
     const highestScore = Math.max(...filteredResults.map((r) => r.percentage));
     const lowestScore = Math.min(...filteredResults.map((r) => r.percentage));
 
@@ -79,37 +83,32 @@ export const generateResultsPDF = (
     yPos += 6;
     if (termData.position_label) {
       doc.setFont(undefined, "bold");
-      doc.text(
-        `Position in Class: ${termData.position_label}`,
-        18,
-        yPos
-      );
+      doc.text(`Position in Class: ${termData.position_label}`, 18, yPos);
     }
+    doc.setFont(undefined, "bold");
+    doc.text(`Total Students: ${termData.total_students ?? "-"}`, 80, yPos);
     yPos += 15;
   }
 
   // Results Table
   doc.setFont(undefined, "bold");
   doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
   doc.text("Detailed Results", 14, yPos);
   yPos += 5;
 
-  const tableData = results
-    .filter(
-      (r) =>
-        (selectedTerm === "All" || r.term === selectedTerm) &&
-        (selectedSession === "All" || r.session === selectedSession)
-    )
-    .map((r) => [
-      r.session,
-      r.term,
-      r.student_class,
-      r.subject,
-      `${r.percentage}%`,
-      r.min_score_in_class,
-      r.max_score_in_class,
-      r.median_score_in_class,
-    ]);
+  const tableData = filteredResults.map((r) => [
+    r.session,
+    r.term,
+    r.student_class,
+    r.subject,
+    r.test_score ?? "-",
+    r.exam_score ?? "-",
+    `${r.percentage}%`,
+    r.min_score_in_class,
+    r.max_score_in_class,
+    r.median_score_in_class,
+  ]);
 
   doc.autoTable({
     startY: yPos,
@@ -119,6 +118,8 @@ export const generateResultsPDF = (
         "Term",
         "Class",
         "Subject",
+        "Test",
+        "Exam",
         "Score",
         "Min",
         "Max",
@@ -135,10 +136,12 @@ export const generateResultsPDF = (
     },
     bodyStyles: { fontSize: 8 },
     columnStyles: {
-      4: { halign: "center", fontStyle: "bold" },
+      4: { halign: "center" },
       5: { halign: "center" },
-      6: { halign: "center" },
+      6: { halign: "center", fontStyle: "bold" },
       7: { halign: "center" },
+      8: { halign: "center" },
+      9: { halign: "center" },
     },
     margin: { left: 14, right: 14 },
   });
@@ -147,7 +150,6 @@ export const generateResultsPDF = (
 
   // Academic Analysis
   if (academicAnalysis) {
-    // Check if new page needed
     if (yPos > 240) {
       doc.addPage();
       yPos = 20;
