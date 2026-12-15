@@ -213,8 +213,6 @@ export default function StudentResults({ user }) {
                   {filteredResults.length > 0 ? (
                     filteredResults.map((r, i) => (
                       <tr key={i}>
-                        <td>{r.session}</td>
-                        <td>{r.term}</td>
                         <td>{r.student_class}</td>
                         <td className="fw-bold">{r.subject}</td>
                         <td className="text-center">{r.test_score ?? "-"}</td>
