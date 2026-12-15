@@ -12,6 +12,7 @@ export default function AdminDashboard() {
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedTerm, setSelectedTerm] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
+  const [searchName, setSearchName] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -34,12 +35,16 @@ export default function AdminDashboard() {
   const subjects = [...new Set(results.map((r) => r.subject))].filter(Boolean);
 
   useEffect(() => {
-    let temp = [...results];
-    if (selectedClass) temp = temp.filter((r) => r.student_class === selectedClass);
-    if (selectedTerm) temp = temp.filter((r) => r.term === selectedTerm);
-    if (selectedSubject) temp = temp.filter((r) => r.subject === selectedSubject);
-    setFiltered(temp);
-  }, [selectedClass, selectedTerm, selectedSubject, results]);
+  let temp = [...results];
+  if (selectedClass) temp = temp.filter((r) => r.student_class === selectedClass);
+  if (selectedTerm) temp = temp.filter((r) => r.term === selectedTerm);
+  if (selectedSubject) temp = temp.filter((r) => r.subject === selectedSubject);
+  if (searchName.trim()) {
+    const q = searchName.trim().toLowerCase();
+    temp = temp.filter((r) => (r.name || "").toLowerCase().includes(q));
+  }
+  setFiltered(temp);
+}, [selectedClass, selectedTerm, selectedSubject, searchName, results]);
 
   // summary numbers
   const averageScore =
@@ -67,32 +72,67 @@ export default function AdminDashboard() {
         </h2>
       </div>
 
-      {/* Filters */}
-      <div className="row mb-4">
-        <div className="col-md-3 mb-2">
-          <label className="fw-semibold">Class</label>
-          <select className="form-select" value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)}>
-            <option value="">All classes</option>
-            {classes.map((c) => <option key={c}>{c}</option>)}
-          </select>
-        </div>
+    {/* Filters */}
+<div className="row mb-4">
+  <div className="col-12 col-sm-6 col-md-3 mb-2">
+    <label className="fw-semibold">Class</label>
+    <select
+      className="form-select"
+      value={selectedClass}
+      onChange={(e) => setSelectedClass(e.target.value)}
+    >
+      <option value="">All classes</option>
+      {classes.map((c) => <option key={c}>{c}</option>)}
+    </select>
+  </div>
 
-        <div className="col-md-3 mb-2">
-          <label className="fw-semibold">Term</label>
-          <select className="form-select" value={selectedTerm} onChange={(e) => setSelectedTerm(e.target.value)}>
-            <option value="">All terms</option>
-            {terms.map((t) => <option key={t}>{t}</option>)}
-          </select>
-        </div>
+  <div className="col-12 col-sm-6 col-md-3 mb-2">
+    <label className="fw-semibold">Term</label>
+    <select
+      className="form-select"
+      value={selectedTerm}
+      onChange={(e) => setSelectedTerm(e.target.value)}
+    >
+      <option value="">All terms</option>
+      {terms.map((t) => <option key={t}>{t}</option>)}
+    </select>
+  </div>
 
-        <div className="col-md-3 mb-2">
-          <label className="fw-semibold">Subject</label>
-          <select className="form-select" value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}>
-            <option value="">All subjects</option>
-            {subjects.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </div>
-      </div>
+  <div className="col-12 col-sm-6 col-md-3 mb-2">
+    <label className="fw-semibold">Subject</label>
+    <select
+      className="form-select"
+      value={selectedSubject}
+      onChange={(e) => setSelectedSubject(e.target.value)}
+    >
+      <option value="">All subjects</option>
+      {subjects.map((s) => <option key={s}>{s}</option>)}
+    </select>
+  </div>
+
+  <div className="col-12 col-sm-6 col-md-3 mb-2">
+    <label className="fw-semibold">Student name</label>
+    <div className="input-group">
+      <input
+        type="text"
+        className="form-control"
+        placeholder="Search student"
+        value={searchName}
+        onChange={(e) => setSearchName(e.target.value)}
+      />
+      {searchName && (
+        <button
+          className="btn btn-outline-secondary"
+          type="button"
+          onClick={() => setSearchName("")}
+          aria-label="Clear search"
+        >
+          ✕
+        </button>
+      )}
+    </div>
+  </div>
+</div>
 
       {/* Summary cards */}
       <div className="row text-center mb-4">
