@@ -199,8 +199,6 @@ export default function StudentResults({ user }) {
               <Table bordered hover responsive className="mb-0">
                 <thead className="table-light text-center">
                   <tr>
-                    <th>Session</th>
-                    <th>Term</th>
                     <th>Class</th>
                     <th>Subject</th>
                     <th>Test</th>
