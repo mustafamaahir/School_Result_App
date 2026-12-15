@@ -36,10 +36,11 @@ export default function StudentResults({ user }) {
         setStudentName(data.student_name || user.full_name || "");
 
         setTermPositions(data.term_positions || {});
-        setSessions(["All", ...Array.from(new Set(fetched.map((r) => r.session)))]);
-
-        // Auto-select latest term
+        const sessionList = Array.from(new Set(fetched.map((r) => r.session))).sort();
+        setSessions(sessionList);
+        setSelectedSession(data.latest_session || sessionList[sessionList.length - 1] || "All");
         setSelectedTerm(data.latest_term || "All");
+
       } catch (err) {
         console.error(err);
         setError(err.response?.data?.detail || "Failed to fetch results");
@@ -59,15 +60,16 @@ export default function StudentResults({ user }) {
 
   const showStats = selectedTerm !== "All" && filteredResults.length > 0;
   
-  const totalSubjects =
-  termPositions?.[selectedTerm]?.total_subjects || filteredResults.length;
+  const termInfo = termPositions[`${selectedSession}|${selectedTerm}`];
+
+  const totalSubjects = termInfo?.total_subjects || filteredResults.length;
 
   const averageScore = showStats
     ? (filteredResults.reduce((acc, curr) => acc + Number(curr.percentage || 0), 0) / totalSubjects).toFixed(2)
     : 0;
   const highestScore = showStats ? Math.max(...filteredResults.map(r => r.percentage)) : 0;
   const lowestScore = showStats ? Math.min(...filteredResults.map(r => r.percentage)) : 0;
-  const selectedTermPosition = termPositions[selectedTerm]?.position_label || "";
+  const selectedTermPosition = termInfo?.position_label || "";
 
   const sortedTerms = ["All", "First Term", "Second Term", "Third Term"];
 
@@ -92,6 +94,7 @@ export default function StudentResults({ user }) {
           <Card className="mb-3 shadow-sm">
             <Card.Body>
               <div className="d-flex flex-wrap gap-3 align-items-center">
+                {sessions.length > 1 && (
                 <div>
                   <small className="text-muted d-block mb-1">Session:</small>
                   <ButtonGroup size="sm">
@@ -106,6 +109,7 @@ export default function StudentResults({ user }) {
                     ))}
                   </ButtonGroup>
                 </div>
+                )}
                 <div>
                   <small className="text-muted d-block mb-1">Term:</small>
                   <ButtonGroup size="sm">
@@ -149,7 +153,7 @@ export default function StudentResults({ user }) {
           {showStats && (
             <Card className="mb-3 shadow-sm">
               <Card.Header className="bg-primary text-white">
-                <h5 className="mb-0">Performance Summary ({selectedTerm})</h5>
+                <h5 className="mb-0">Performance Summary ({selectedTerm}, {selectedSession})</h5>
               </Card.Header>
               <Card.Body>
                 <div className="row text-center">
@@ -167,7 +171,7 @@ export default function StudentResults({ user }) {
                   </div>
                   <div className="col-md-3 col-6 mb-2">
                     <p className="text-muted mb-1">Subjects</p>
-                    <h4>{termPositions[selectedTerm]?.subjects_taken || filteredResults.length} / {termPositions[selectedTerm]?.total_subjects || filteredResults.length}</h4>
+                    <h4>{termInfo?.subjects_taken || filteredResults.length} / {termInfo?.total_subjects || filteredResults.length}</h4>
                   </div>
 
                   {selectedTermPosition && (
@@ -179,7 +183,7 @@ export default function StudentResults({ user }) {
 
                   <div className="col-12 mt-3">
                     <p className="text-muted mb-1">Total Students</p>
-                    <h3 className="text-info fw-bold">{termPositions[selectedTerm]?.total_students || "-"}</h3>
+                    <h3 className="text-info fw-bold">{termInfo?.total_students || "-"}</h3>
                   </div>
                 </div>
               </Card.Body>

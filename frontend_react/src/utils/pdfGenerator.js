@@ -47,12 +47,13 @@ export const generateResultsPDF = (
   );
 
   // Performance Summary
+  const termKey = `${selectedSession}|${selectedTerm}`;
   if (
-    selectedTerm !== "All" &&
-    termPositions[selectedTerm] &&
-    filteredResults.length > 0
-  ) {
-    const termData = termPositions[selectedTerm];
+  selectedTerm !== "All" &&
+  termPositions[termKey] &&
+  filteredResults.length > 0
+) {
+  const termData = termPositions[termKey];
     const totalSubjects = termData.total_subjects || filteredResults.length;
 
     const avgScore = (

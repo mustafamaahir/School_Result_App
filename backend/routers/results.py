@@ -12,6 +12,14 @@ from utils.groq_agent import generate_student_report
 
 router = APIRouter(prefix="/results", tags=["Results"])
 
+def get_current_session(db: Session):
+    """Newest session in the database, e.g. '2026/2027'."""
+    sessions = [
+        s for (s,) in db.query(models.StudentResult.session).distinct().all()
+        if s and s != "Unknown Session"
+    ]
+    return max(sessions) if sessions else None
+
 @router.post("/upload")
 async def upload_results(
     file: UploadFile = File(...),
@@ -52,10 +60,6 @@ async def upload_results(
             .apply(pd.to_numeric, errors="coerce")
             .fillna(0)
         )
-        # --- Delete old session before adding new session results ---
-        if session != "Unknown Session":
-            db.query(models.StudentResult).filter(models.StudentResult.session != session).delete()
-            db.commit()
 
         records_added = 0
         mismatched_students = []
@@ -79,6 +83,23 @@ async def upload_results(
             session = f"{yr1}/{yr2}"
         else:
             session = "Unknown Session"
+        
+        # --- Require a recognised term and session ---
+        if term == "Unknown Term" or session == "Unknown Session":
+            raise HTTPException(
+            status_code=400,
+            detail="Filename must contain the term and session, e.g. First_Term_2025_2026.xlsx"
+    )
+
+        # --- Re-upload: replace only this same term + session ---
+        replaced = (
+            db.query(models.StudentResult)
+            .filter(
+            models.StudentResult.term == term,
+            models.StudentResult.session == session
+    )
+            .delete(synchronize_session=False)
+)
 
         # --- Insert results into database ---
         for _, row in df.iterrows():
@@ -127,19 +148,19 @@ async def upload_results(
         msg = f"{records_added} results uploaded successfully for {term} ({session})."
         if mismatched_students:
             msg += f" {len(mismatched_students)} names not matched: {', '.join(mismatched_students[:5])}..."
+        if replaced:
+            msg += f" {replaced} existing rows for this term were replaced."
 
         return {"message": msg, "term": term, "session": session, "records_added": records_added}
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/myResults")
 def get_student_result(username: str = None, db: Session = Depends(get_db)):
-    """
-    Returns results for a student by username.
-    Includes all terms, min/max/median per subject per term.
-    """
     if not username:
         raise HTTPException(status_code=400, detail="username query parameter is required")
 
@@ -147,62 +168,69 @@ def get_student_result(username: str = None, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Fetch all results for this student
-    results = db.query(models.StudentResult).filter(models.StudentResult.student_id == user.id).all()
-
-    # Name fallback
-    if not results:
-        results = db.query(models.StudentResult).filter(
-            models.StudentResult.name.ilike(f"%{user.username}%")
+    # Link unlinked rows that exactly match this student's name
+    if user.full_name:
+        unlinked = db.query(models.StudentResult).filter(
+            models.StudentResult.student_id.is_(None),
+            models.StudentResult.name.ilike(user.full_name.strip())
         ).all()
-        if not results and user.full_name:
-            results = db.query(models.StudentResult).filter(
-                models.StudentResult.name.ilike(f"%{user.full_name}%")
-            ).all()
-        for r in results:
-            if r.student_id is None:
-                r.student_id = user.id
-        db.commit()
+        for r in unlinked:
+            r.student_id = user.id
+        if unlinked:
+            db.commit()
+
+    current_session = get_current_session(db)
+
+    results = db.query(models.StudentResult).filter(
+        models.StudentResult.student_id == user.id,
+        models.StudentResult.session == current_session
+    ).all()
 
     if not results:
         return {"results": [], "academic_analysis": None}
 
-    # Group results per term for position
     term_positions = {}
     results_data = []
 
-    # Determine latest term for default selection
     term_order = {"First Term": 1, "Second Term": 2, "Third Term": 3}
-    available_terms = list(set([r.term for r in results]))
-    latest_term = max(available_terms, key=lambda t: term_order.get(t, 0))
+    pairs = sorted(
+        {(r.session, r.term) for r in results},
+        key=lambda p: (p[0], term_order.get(p[1], 0))
+    )
+    latest_session, latest_term = pairs[-1]
 
-    for term in available_terms:
-        # all student results in this term
-        term_results = [r for r in results if r.term == term]
+    def ordinal(n):
+        return "%d%s" % (
+            n,
+            "tsnrhtdd"[(n // 10 % 10 != 1) * (n % 10 < 4) * n % 10::4]
+        ) if n else ""
 
+    for session, term in pairs:
+        term_results = [r for r in results if r.session == session and r.term == term]
         if not term_results:
             continue
 
-        # Compute ranking
         student_class = term_results[0].student_class
+
+        base_filter = [
+            models.StudentResult.student_class == student_class,
+            models.StudentResult.term == term,
+            models.StudentResult.session == session,
+        ]
 
         class_students = (
             db.query(models.StudentResult.student_id)
-            .filter(models.StudentResult.student_class == student_class,
-                    models.StudentResult.term == term)
+            .filter(*base_filter)
             .distinct()
             .all()
         )
-        
-        # Get max number of subjects taken by any student in this class/term
+
         max_subjects = (
             db.query(func.count(func.distinct(models.StudentResult.subject)))
-            .filter(
-            models.StudentResult.student_class == student_class,
-            models.StudentResult.term == term)
+            .filter(*base_filter)
             .group_by(models.StudentResult.student_id)
             .all()
-)
+        )
         max_subject_count = max([count for (count,) in max_subjects]) if max_subjects else 1
 
         class_average_map = {}
@@ -210,29 +238,20 @@ def get_student_result(username: str = None, db: Session = Depends(get_db)):
             if sid is None:
                 continue
             scores = db.query(models.StudentResult).filter(
-            models.StudentResult.student_id == sid,
-            models.StudentResult.student_class == student_class,
-            models.StudentResult.term == term
+                models.StudentResult.student_id == sid, *base_filter
             ).all()
             if scores:
                 total = sum([s.percentage for s in scores])
-                avg = total / max_subject_count  # Divide by max, not student's count
-                class_average_map[sid] = avg
-        
+                class_average_map[sid] = total / max_subject_count
+
         sorted_avgs = sorted(class_average_map.values(), reverse=True)
         student_avg = class_average_map.get(user.id)
         position = next(
-        (i + 1 for i, avg in enumerate(sorted_avgs) if abs(avg - student_avg) < 0.0001),
-        None
-)       if student_avg is not None else None
+            (i + 1 for i, avg in enumerate(sorted_avgs) if abs(avg - student_avg) < 0.0001),
+            None
+        ) if student_avg is not None else None
 
-        def ordinal(n):
-            return "%d%s" % (
-                n,
-                "tsnrhtdd"[(n // 10 % 10 != 1) * (n % 10 < 4) * n % 10::4]
-            ) if n else ""
-
-        term_positions[term] = {
+        term_positions[f"{session}|{term}"] = {
             "position": position,
             "position_label": ordinal(position),
             "average_score": student_avg,
@@ -241,20 +260,19 @@ def get_student_result(username: str = None, db: Session = Depends(get_db)):
             "total_students": len(class_average_map)
         }
 
-        # Class subject stats
-        subjects_in_class = db.query(models.StudentResult.subject).filter(
-            models.StudentResult.student_class == student_class,
-            models.StudentResult.term == term
-        ).distinct().all()
+        subjects_in_class = (
+            db.query(models.StudentResult.subject)
+            .filter(*base_filter)
+            .distinct()
+            .all()
+        )
 
         class_subject_stats = {}
         for (subject,) in subjects_in_class:
             subject_scores = [
                 r.percentage
                 for r in db.query(models.StudentResult)
-                .filter(models.StudentResult.student_class == student_class,
-                        models.StudentResult.subject == subject,
-                        models.StudentResult.term == term)
+                .filter(*base_filter, models.StudentResult.subject == subject)
                 .all()
             ]
             if subject_scores:
@@ -281,27 +299,35 @@ def get_student_result(username: str = None, db: Session = Depends(get_db)):
                 "median_score_in_class": class_subject_stats.get(r.subject, {}).get("median", 0)
             })
 
-    # Academic analysis (latest term)
+    # Academic analysis: latest session only (current term + comparison within that session)
     academic_analysis = None
     try:
-                academic_analysis = generate_student_report(results_data)
+        latest_data = [r for r in results_data if r["session"] == latest_session]
+        academic_analysis = generate_student_report(latest_data)
     except Exception as e:
-            print(f"Report generation error: {e}")  # check terminal
-            academic_analysis = None
+        print(f"Report generation error: {e}")
+        academic_analysis = None
 
     return {
         "results": results_data,
         "academic_analysis": academic_analysis,
         "student_name": user.full_name or user.username,
         "term_positions": term_positions,
-        "latest_term": latest_term
+        "latest_term": latest_term,
+        "latest_session": latest_session
     }
 
 
 @router.get("/all")
 def get_all_results(db: Session = Depends(get_db)):
-    """Returns all uploaded results for admin analytics."""
-    results = db.query(models.StudentResult).all()
+    """Returns the current session's results for admin analytics."""
+    current_session = get_current_session(db)
+    if not current_session:
+        raise HTTPException(status_code=404, detail="No results found")
+
+    results = db.query(models.StudentResult).filter(
+        models.StudentResult.session == current_session
+    ).all()
     if not results:
         raise HTTPException(status_code=404, detail="No results found")
 
@@ -321,7 +347,11 @@ def get_all_results(db: Session = Depends(get_db)):
 
 @router.get("/class/{class_name}")
 def get_class_results(class_name: str, db: Session = Depends(get_db)):
-    results = db.query(models.StudentResult).filter(models.StudentResult.student_class == class_name).all()
+    current_session = get_current_session(db)
+    results = db.query(models.StudentResult).filter(
+        models.StudentResult.student_class == class_name,
+        models.StudentResult.session == current_session
+).all()
     if not results:
         return []
 

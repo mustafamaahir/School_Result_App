@@ -13,3 +13,32 @@ h3 {
   border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
 }
+
+/* Admin layout */
+.admin-shell {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-sidebar {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .admin-shell {
+    flex-direction: row;
+    min-height: calc(100vh - 63px); /* navbar height */
+  }
+
+  .admin-sidebar {
+    width: 260px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 576px) {
+  .container {
+    padding: 12px;
+    border-radius: 8px;
+  }
+}
